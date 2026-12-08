@@ -15,8 +15,47 @@ namespace SimuladorEntregas
             Console.WriteLine("Núcleos lógicos: " + Environment.ProcessorCount);
 
             ProbarEjemplo();
-             
-            
+            foreach (int n in tamanos)
+            {
+                byte[] datos = Simulador.GenerarDatos(n, Semilla);
+
+                Simulador.Secuencial(datos, n);
+
+                double[] tiemposSecuencial = new double[Mediciones];
+                Resultado secuencial = new Resultado();
+
+                for (int k = 0; k < Mediciones; k++)
+                {
+                    Stopwatch reloj = Stopwatch.StartNew();
+                    secuencial = Simulador.Secuencial(datos, n);
+                    reloj.Stop();
+                    tiemposSecuencial[k] = reloj.Elapsed.TotalMilliseconds;
+                }
+
+                double promedio = secuencial.SumaSegundos / (double)secuencial.Cantidad / 60;
+                double porcentajeBajo = 100.0 * secuencial.HastaTreinta / secuencial.Cantidad;
+                double porcentajeAlto = 100.0 * secuencial.MasDeCuarentaYCinco / secuencial.Cantidad;
+
+                string lista = "";
+                for (int k = 0; k < Mediciones; k++)
+                {
+                    lista += tiemposSecuencial[k].ToString("F3") + "  ";
+                }
+                Array.Sort(tiemposSecuencial);
+                double mediana = tiemposSecuencial[Mediciones / 2];
+
+                Console.WriteLine("--- " + n.ToString("N0") + " simulaciones ---");
+                Console.WriteLine("Cantidad de entregas        : " + secuencial.Cantidad.ToString("N0"));
+                Console.WriteLine("Suma total de segundos      : " + secuencial.SumaSegundos.ToString("N0"));
+                Console.WriteLine("Tiempo promedio de entrega  : " + promedio.ToString("F2") + " minutos");
+                Console.WriteLine("Tiempo mínimo / máximo      : " + (secuencial.Minimo / 60.0).ToString("F2") + " / " + (secuencial.Maximo / 60.0).ToString("F2") + " minutos");
+                Console.WriteLine("Entregas hasta 30 minutos   : " + secuencial.HastaTreinta.ToString("N0") + " (" + porcentajeBajo.ToString("F2") + " %)");
+                Console.WriteLine("Entregas de más de 45 min   : " + secuencial.MasDeCuarentaYCinco.ToString("N0") + " (" + porcentajeAlto.ToString("F2") + " %)");
+                Console.WriteLine("Mediciones (ms)             : " + lista);
+                Console.WriteLine("Mediana del tiempo          : " + mediana.ToString("F3") + " ms");
+                Console.WriteLine();
+
+            }
         }
 
             static void ProbarEjemplo()
@@ -27,7 +66,7 @@ namespace SimuladorEntregas
                 Console.WriteLine("Resultado: " + segundos / 60 + " minutos (esperado: 36)");
                 Console.WriteLine();
             }
-        }
+    }
 
     static class Simulador
     {
