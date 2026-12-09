@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "SimuladorEntregas": {
+      "commandName": "Project",
+      "commandLineArgs": "release"
+    }
+  }
+}
