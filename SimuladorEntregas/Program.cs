@@ -7,8 +7,8 @@ namespace SimuladorEntregas
     class Program
     {
 
-        const int Semilla = 12345;
-        const int Mediciones = 5;
+        const int Semilla = 12345; // semilla fija: así siempre salen los mismos datos
+        const int Mediciones = 5; // 5 mediciones; es impar para que la mediana sea la del medio
 
 
         static void Main(string[] args)
@@ -62,6 +62,7 @@ namespace SimuladorEntregas
                 Array.Sort(tiemposParalelo);
                 double medianaParalelo = tiemposParalelo[Mediciones / 2];
 
+                // El promedio y los porcentajes se calculan al final, con los totales
                 double promedio = secuencial.SumaSegundos / (double)secuencial.Cantidad / 60;
                 double porcentajeBajo = 100.0 * secuencial.HastaTreinta / secuencial.Cantidad;
                 double porcentajeAlto = 100.0 * secuencial.MasDeCuarentaYCinco / secuencial.Cantidad;
@@ -105,6 +106,7 @@ namespace SimuladorEntregas
             }
         }
 
+        // Prueba del enunciado: normal (10), moderada (75) y congestionada (95) deben dar 36 min
         static void ProbarEjemplo()
         {
             byte[] ejemplo = { 10, 75, 95 };
@@ -188,7 +190,7 @@ namespace SimuladorEntregas
             return baseSeg * 2;
         }
 
-
+        // Suma los 3 tramos de la entrega i; sus valores están en las posiciones 3i, 3i+1 y 3i+2
         public static int TiempoEntrega(byte[] datos, int i)
         {
             int pos = i * 3;
