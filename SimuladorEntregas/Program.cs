@@ -1,19 +1,25 @@
 ﻿using System.Diagnostics;
+using System.Threading.Tasks;
+using System.Globalization;
 
 namespace SimuladorEntregas
 {
     class Program
     {
-        const int Semilla = 12345;  // semilla fija: así siempre salen los mismos datos
-        const int Mediciones = 5;   // 5 mediciones; es impar para que la mediana sea la del medio
+
+        const int Semilla = 12345;
+        const int Mediciones = 5;
 
 
         static void Main(string[] args)
         {
-            long[] tamanos = { 10000, 100000, 1000000 };
+
+            int[] tamanos = { 10000, 100000, 1000000 };
+
             Console.WriteLine("Núcleos lógicos: " + Environment.ProcessorCount);
 
             ProbarEjemplo();
+
             foreach (int n in tamanos)
             {
                 byte[] datos = Simulador.GenerarDatos(n, Semilla);
@@ -21,10 +27,14 @@ namespace SimuladorEntregas
                 // calentamiento: se corre una vez cada versión (secuencial y paralela) y no se mide
                 Simulador.Secuencial(datos, n);
 
+                Simulador.Paralelo(datos, n);
+
                 double[] tiemposSecuencial = new double[Mediciones];
                 Resultado secuencial = new Resultado();
 
-                // 5 mediciones (el calentamiento fue la corrida de arriba)
+                double[] tiemposParalelo = new double[Mediciones];
+                Resultado paralelo = new Resultado();
+
                 for (int k = 0; k < Mediciones; k++)
                 {
                     // El Stopwatch mide solo el cálculo, sin generar datos ni imprimir
@@ -34,7 +44,24 @@ namespace SimuladorEntregas
                     tiemposSecuencial[k] = reloj.Elapsed.TotalMilliseconds;
                 }
 
-                // El promedio y los porcentajes se calculan al final, con los totales
+                for (int k = 0; k < Mediciones; k++)
+                {
+                    Stopwatch reloj = Stopwatch.StartNew();
+                    paralelo = Simulador.Paralelo(datos, n);
+                    reloj.Stop();
+                    tiemposParalelo[k] = reloj.Elapsed.TotalMilliseconds;
+                }
+
+                string listaParalelo = "";
+
+                for (int k = 0; k < Mediciones; k++)
+                {
+                    listaParalelo += tiemposParalelo[k].ToString("F3") + "  ";
+                }
+
+                Array.Sort(tiemposParalelo);
+                double medianaParalelo = tiemposParalelo[Mediciones / 2];
+
                 double promedio = secuencial.SumaSegundos / (double)secuencial.Cantidad / 60;
                 double porcentajeBajo = 100.0 * secuencial.HastaTreinta / secuencial.Cantidad;
                 double porcentajeAlto = 100.0 * secuencial.MasDeCuarentaYCinco / secuencial.Cantidad;
@@ -49,7 +76,19 @@ namespace SimuladorEntregas
                 Array.Sort(tiemposSecuencial);
                 double mediana = tiemposSecuencial[Mediciones / 2];
 
+                double speedup = mediana / medianaParalelo;
+
+                bool coinciden =
+                secuencial.Cantidad == paralelo.Cantidad &&
+                secuencial.SumaSegundos == paralelo.SumaSegundos &&
+                secuencial.Minimo == paralelo.Minimo &&
+                secuencial.Maximo == paralelo.Maximo &&
+                secuencial.HastaTreinta == paralelo.HastaTreinta &&
+                secuencial.MasDeCuarentaYCinco == paralelo.MasDeCuarentaYCinco;
+
+               
                 Console.WriteLine("--- " + n.ToString("N0") + " simulaciones ---");
+                Console.WriteLine("Estadísticas coinciden     : " + (coinciden ? "SÍ" : "NO"));
                 Console.WriteLine("Cantidad de entregas        : " + secuencial.Cantidad.ToString("N0"));
                 Console.WriteLine("Suma total de segundos      : " + secuencial.SumaSegundos.ToString("N0"));
                 Console.WriteLine("Tiempo promedio de entrega  : " + promedio.ToString("F2") + " minutos");
@@ -58,12 +97,14 @@ namespace SimuladorEntregas
                 Console.WriteLine("Entregas de más de 45 min   : " + secuencial.MasDeCuarentaYCinco.ToString("N0") + " (" + porcentajeAlto.ToString("F2") + " %)");
                 Console.WriteLine("Mediciones (ms)             : " + lista);
                 Console.WriteLine("Mediana del tiempo          : " + mediana.ToString("F3") + " ms");
+                Console.WriteLine("Mediciones paralelas (ms)   : " + listaParalelo);
+                Console.WriteLine("Mediana paralela            : " + medianaParalelo.ToString("F3") + " ms");
+                Console.WriteLine("Speedup                     : " + speedup.ToString("F2") + "x");
                 Console.WriteLine();
 
             }
         }
 
-        // Prueba del enunciado: normal (10), moderada (75) y congestionada (95) deben dar 36 min
         static void ProbarEjemplo()
         {
             byte[] ejemplo = { 10, 75, 95 };
@@ -96,11 +137,33 @@ namespace SimuladorEntregas
 
             for (int i = 0; i < n; i++)
             {
-                int segundos = Reglas.TiempoEntrega(datos, i);
-                r.Agregar(segundos);
+                int segundos = Reglas.TiempoEntrega(datos, i); r.Agregar(segundos);
+
             }
 
             return r;
+        }
+        public static Resultado Paralelo(byte[] datos, int n)
+        {
+            Resultado resultadoFinal = new Resultado();
+            object bloqueo = new object();
+
+            Parallel.For(
+                0, n, () => new Resultado(), (i, estado, local) =>
+                {
+                    int segundos = Reglas.TiempoEntrega(datos, i);
+                    local.Agregar(segundos);
+                    return local;
+                },
+                local =>
+                {
+                    lock (bloqueo)
+                    {
+                        resultadoFinal.Combinar(local);
+                    }
+                });
+
+            return resultadoFinal;
         }
     }
 
@@ -125,10 +188,10 @@ namespace SimuladorEntregas
             return baseSeg * 2;
         }
 
-        // Suma los 3 tramos de la entrega i; sus valores están en las posiciones 3i, 3i+1 y 3i+2
-        public static int TiempoEntrega(byte[] datos, long i)
+
+        public static int TiempoEntrega(byte[] datos, int i)
         {
-            long pos = i * 3;
+            int pos = i * 3;
             int total = 0;
 
             for (int t = 0; t < 3; t++)
@@ -171,6 +234,29 @@ namespace SimuladorEntregas
             {
                 MasDeCuarentaYCinco++;
             }
+        }
+        public void Combinar(Resultado otro)
+        {
+            if (otro.Cantidad == 0)
+            {
+                return;
+            }
+
+            Cantidad += otro.Cantidad;
+            SumaSegundos += otro.SumaSegundos;
+
+            if (otro.Minimo < Minimo)
+            {
+                Minimo = otro.Minimo;
+            }
+
+            if (otro.Maximo > Maximo)
+            {
+                Maximo = otro.Maximo;
+            }
+
+            HastaTreinta += otro.HastaTreinta;
+            MasDeCuarentaYCinco += otro.MasDeCuarentaYCinco;
         }
     }
 }
